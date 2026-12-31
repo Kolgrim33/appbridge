@@ -6,8 +6,10 @@ use bridge_core::{
     CompatibilityTrustLevel, ConversionTarget, CpuArch, ExecutionMode, LinuxDistro, OsFamily,
     VerificationStatus,
 };
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
+use clap_complete::{Shell, generate};
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -240,6 +242,12 @@ enum Commands {
         #[arg(long)]
         evidence: Option<String>,
     },
+
+    /// Generate shell completion script for the selected shell
+    Completions {
+        /// Target shell
+        shell: Shell,
+    },
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ValueEnum)]
@@ -325,6 +333,12 @@ fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+    if let Commands::Completions { shell } = cli.command {
+        let mut cmd = Cli::command();
+        generate(shell, &mut cmd, "appbridge", &mut io::stdout());
+        return Ok(());
+    }
+
     let data_root = cli
         .data_dir
         .unwrap_or_else(AppBridgeEngine::default_data_root);
@@ -935,6 +949,10 @@ fn main() -> Result<()> {
                 }
             }
         }
+
+        Commands::Completions { .. } => {
+            unreachable!("completions handled before engine initialization");
+        }
     }
 
     Ok(())
@@ -949,5 +967,21 @@ fn resolve_public_key(value: &str) -> Result<String> {
         Ok(contents.trim().to_string())
     } else {
         Ok(value.trim().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn generates_bash_completion_script() {
+        let mut cmd = Cli::command();
+        let mut out = Vec::new();
+        generate(Shell::Bash, &mut cmd, "appbridge", &mut out);
+        let script = String::from_utf8(out).expect("completion script should be utf-8");
+        assert!(script.contains("appbridge"));
+        assert!(script.contains("completions"));
     }
 }
